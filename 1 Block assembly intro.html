@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Welcome</title>
+<meta name="claude:search" content="A minimalist website intro animation. Ten monochrome geometric blocks (squares, L, T and S shapes) fall from the top, rotate slightly and lock together into one rectangle, then the structure turns dark green and the word WELCOME fades in. Some blocks carry small electronics icons and labels. Similar to a Tetris-style block-fitting motion design reel.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --u: 56px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #f3f3f3; overflow: hidden; }
+  body { font-family: "Inter", -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  #stage { position: fixed; inset: 0; overflow: hidden; }
+  .p { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; transform-origin: 50% 50%; }
+  .p > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+  .c { position: absolute; display: flex; align-items: center; justify-content: center; opacity: 0; color: #fff; pointer-events: none; }
+  .c svg { width: 62%; height: 62%; overflow: hidden; }
+  .c .t { font-weight: 700; letter-spacing: .16em; padding-left: .16em; line-height: 1; white-space: nowrap; }
+  .chip .pin { animation: blink 1.8s ease-in-out infinite; }
+  .chip .pin:nth-child(2) { animation-delay: .25s; } .chip .pin:nth-child(3) { animation-delay: .5s; }
+  .chip .pin:nth-child(4) { animation-delay: .75s; } .chip .pin:nth-child(5) { animation-delay: 1s; }
+  .chip .core { animation: core 1.8s ease-in-out infinite; transform-origin: 24px 24px; }
+  @keyframes blink { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+  @keyframes core { 0%, 100% { opacity: .45; transform: scale(.9); } 50% { opacity: 1; transform: scale(1); } }
+  #final { position: fixed; inset: 0; background: #1A2421; opacity: 0; display: flex; align-items: center; justify-content: center; }
+  #word { margin: 0; color: #FFFFFF; font-weight: 800; font-size: clamp(2.4rem, 9vw, 8rem); letter-spacing: .06em; padding-left: .06em; line-height: 1; }
+  #word span { display: inline-block; opacity: 0; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="final"><h1 id="word" aria-label="Welcome"></h1></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+(function () {
+  var COLS = 16, ROWS = 10;
+  var K = "#111013", D = "#3A3940", L = "#6C6B74", G = "#1A2421";
+
+  // Each piece = two stacked rects [x, y, w, h] on a 16x10 grid (measured from the reference video).
+  // Listed in drop order. "area" is where optional content is centred.
+  var chip = '<svg class="chip" viewBox="0 0 48 48" fill="none" stroke="rgba(243,243,243,.9)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="12" width="24" height="24" rx="2.5"/><path class="pin" d="M18 12V6M18 36v6M12 18H6M36 18h6"/><path class="pin" d="M24 12V6M24 36v6M12 24H6M36 24h6"/><path class="pin" d="M30 12V6M30 36v6M12 30H6M36 30h6"/><rect class="core" x="19" y="19" width="10" height="10" rx="1.5" fill="rgba(243,243,243,.9)" stroke="none"/></svg>';
+  var wave = '<svg viewBox="0 0 64 40" fill="none" stroke-linecap="round"><path d="M0 20H64M32 2V38" stroke="rgba(255,255,255,.18)" stroke-width="1"/><g stroke="rgba(255,255,255,.92)" stroke-width="1.8"><path d="M-32 20q8-18 16 0t16 0t16 0t16 0t16 0t16 0t16 0"><animateTransform attributeName="transform" type="translate" from="0 0" to="32 0" dur="2.2s" repeatCount="indefinite"/></path></g></svg>';
+  var txt = function (s, f) { return '<div class="t" style="font-size:calc(var(--u)*' + f + ')">' + s + '</div>'; };
+
+  var PIECES = [
+    { c: K, r: [[2,6,4,4]],                 area: [2,6,4,4],  html: chip,            dx: .6,  rot: 10 },
+    { c: D, r: [[12,6,4,4]],                area: [12,6,4,4], html: txt('R&amp;D', .5), dx: -.9, rot: -14 },
+    { c: L, r: [[10,6,2,2],[6,8,6,2]],      area: [6,8,6,2],  html: txt('PCB', .6),  dx: .5,  rot: 12 },
+    { c: K, r: [[0,4,4,2],[0,6,2,4]],                                              dx: -.7, rot: -9 },
+    { c: D, r: [[6,4,4,4]],                 area: [6,4,4,4],  html: wave,            dx: .9,  rot: 16 },
+    { c: L, r: [[12,2,2,2],[10,4,6,2]],                                            dx: -.5, rot: -11 },
+    { c: K, r: [[2,2,6,2],[4,4,2,2]],                                              dx: .6,  rot: 8 },
+    { c: D, r: [[6,0,4,2],[8,2,4,2]],                                              dx: -.6, rot: -18 },
+    { c: L, r: [[0,0,6,2],[0,2,2,2]],                                              dx: .4,  rot: 13 },
+    { c: G, r: [[10,0,6,2],[14,2,2,2]],                                            dx: -.3, rot: 52, g: 15, v0: 2 }
+  ];
+
+  var stage = document.getElementById('stage'), fin = document.getElementById('final'), word = document.getElementById('word');
+  var W, H, u, ox, oy;
+
+  // ---------- geometry helpers ----------
+  function nm(a, b) { var dx = b[0]-a[0], dy = b[1]-a[1], l = Math.hypot(dx, dy); return [-dy/l, dx/l]; }
+  function inset(p, d) {
+    var n = p.length;
+    return p.map(function (v, i) {
+      var n1 = nm(p[(i+n-1)%n], v), n2 = nm(v, p[(i+1)%n]);
+      return [v[0] + d*(n1[0]+n2[0]), v[1] + d*(n1[1]+n2[1])];
+    });
+  }
+  function outline(r) {
+    var a = r[0], b = r[1] || r[0], q;
+    if (r.length === 1) q = [[a[0],a[1]],[a[0]+a[2],a[1]],[a[0]+a[2],a[1]+a[3]],[a[0],a[1]+a[3]]];
+    else q = [[a[0],a[1]],[a[0]+a[2],a[1]],[a[0]+a[2],a[1]+a[3]],[b[0]+b[2],a[1]+a[3]],[b[0]+b[2],b[1]+b[3]],[b[0],b[1]+b[3]],[b[0],a[1]+a[3]],[a[0],a[1]+a[3]]];
+    q = q.filter(function (v, i) { var w = q[(i+1)%q.length]; return v[0] !== w[0] || v[1] !== w[1]; });
+    return q.filter(function (v, i) {
+      var p = q[(i+q.length-1)%q.length], n = q[(i+1)%q.length];
+      return (v[0]-p[0])*(n[1]-v[1]) - (v[1]-p[1])*(n[0]-v[0]) !== 0;
+    });
+  }
+  var pts = function (p) { return p.map(function (v) { return v[0].toFixed(3) + ',' + v[1].toFixed(3); }).join(' '); };
+
+  // ---------- build pieces + collision-based landing ----------
+  var occ = {};
+  function hits(cells, s) {
+    return cells.some(function (c) { var y = c[1] + s; return y >= ROWS || occ[c[0] + ',' + y]; });
+  }
+  PIECES.forEach(function (d) {
+    var xs = [], ys = [], cells = [];
+    d.r.forEach(function (q) {
+      xs.push(q[0], q[0]+q[2]); ys.push(q[1], q[1]+q[3]);
+      for (var x = q[0]; x < q[0]+q[2]; x++) for (var y = q[1]; y < q[1]+q[3]; y++) cells.push([x, y]);
+    });
+    d.bx = Math.min.apply(0, xs); d.by = Math.min.apply(0, ys);
+    d.bw = Math.max.apply(0, xs) - d.bx; d.bh = Math.max.apply(0, ys) - d.by;
+
+    // drop the piece straight down from above until it collides: must land exactly on its slot
+    var s = -14; while (!hits(cells, s + 1)) s++;
+    if (s !== 0) console.warn('piece does not land on its slot', s);
+    cells.forEach(function (c) { occ[c[0] + ',' + c[1]] = 1; });
+
+    var poly = outline(d.r).map(function (v) { return [v[0]-d.bx, v[1]-d.by]; }), rr = .03, c = d.c;
+    var el = document.createElement('div'); el.className = 'p';
+    el.innerHTML = '<svg viewBox="0 0 ' + d.bw + ' ' + d.bh + '" preserveAspectRatio="none" aria-hidden="true">' +
+      '<polygon points="' + pts(inset(poly, .02+rr)) + '" fill="#fff" stroke="#fff" stroke-width="' + 2*rr + '" stroke-linejoin="round"/>' +
+      '<polygon points="' + pts(inset(poly, .045+rr)) + '" fill="' + c + '" stroke="' + c + '" stroke-width="' + 2*rr + '" stroke-linejoin="round"/></svg>';
+    if (d.html) {
+      var ct = document.createElement('div'); ct.className = 'c'; ct.innerHTML = d.html; el.appendChild(ct); d.ct = ct;
+    }
+    stage.appendChild(el); d.el = el; d.s = { dx: 0, dy: -30, rot: 0 };
+  });
+
+  // ---------- layout / render ----------
+  function render(d) {
+    d.el.style.transform = 'translate3d(' + (d.s.dx*u).toFixed(2) + 'px,' + (d.s.dy*u).toFixed(2) + 'px,0) rotate(' + d.s.rot.toFixed(3) + 'deg)';
+  }
+  function layout() {
+    W = innerWidth; H = innerHeight;
+    var sw = Math.min(W * (W < 700 ? .86 : .56), H * .62 * 1.6);
+    u = sw / COLS; ox = (W - COLS*u) / 2; oy = (H - ROWS*u) / 2;
+    document.documentElement.style.setProperty('--u', u + 'px');
+    PIECES.forEach(function (d) {
+      var s = d.el.style;
+      s.left = (ox + d.bx*u) + 'px'; s.top = (oy + d.by*u) + 'px'; s.width = d.bw*u + 'px'; s.height = d.bh*u + 'px';
+      if (d.ct) {
+        var a = d.area; d.ct.style.left = (a[0]-d.bx)*u + 'px'; d.ct.style.top = (a[1]-d.by)*u + 'px';
+        d.ct.style.width = a[2]*u + 'px'; d.ct.style.height = a[3]*u + 'px';
+      }
+      render(d);
+    });
+  }
+  addEventListener('resize', layout);
+  layout();
+
+  // ---------- final word ----------
+  'WELCOME'.split('').forEach(function (ch) {
+    var s = document.createElement('span'); s.textContent = ch; word.appendChild(s);
+  });
+  var letters = word.children;
+  var insetStr = function () { return 'inset(' + oy + 'px ' + (W-ox-COLS*u) + 'px ' + (H-oy-ROWS*u) + 'px ' + ox + 'px)'; };
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    fin.style.opacity = 1; gsap.set(letters, { opacity: 1 }); document.body.style.background = '#1A2421'; return;
+  }
+
+  // ---------- physics: gravity, rotation damping, alignment, small restitution bounces ----------
+  var clamp = function (v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
+  var smooth = function (a) { return a*a*(3 - 2*a); };
+  var E = .09;
+
+  function plan(d) {
+    var g = d.g || 44, v0 = d.v0 || 1.5;
+    d.dy0 = -(d.by + d.bh + oy/u + 1.2);
+    var dist = -d.dy0;
+    d.T = (-v0 + Math.sqrt(v0*v0 + 2*g*dist)) / g;
+    d.vi = v0 + g*d.T; d.g_ = g; d.v0_ = v0;
+    d.dyAlign = -(d.by + d.bh);                       // piece bottom reaches the top of the structure
+  }
+  function step(d, t) {
+    var g = d.g_, y, a;
+    if (t < d.T) {
+      y = d.dy0 + d.v0_*t + .5*g*t*t;                 // free fall
+      a = clamp((y - d.dy0) / (d.dyAlign - d.dy0));   // alignment progress (done before entering the stack)
+      d.s.dx = d.dx * (1 - smooth(a));
+      d.s.rot = d.rot * (1 - smooth(a));
+      d.s.dy = y;
+    } else {
+      var tb = t - d.T, v = d.vi, off = 0;
+      for (var k = 0; k < 5; k++) {
+        v *= E; var dur = 2*v/g;
+        if (tb < dur) { off = -(v*tb - .5*g*tb*tb); break; }
+        tb -= dur;
+      }
+      d.s.dx = 0; d.s.rot = 0; d.s.dy = off;
+    }
+    render(d);
+  }
+
+  var tl = gsap.timeline({ delay: .5 });
+  var gaps = [0, .5, .5, .5, .5, .5, .5, .5, .55, .8], t0 = .4, last = 0;
+  PIECES.forEach(function (d, i) {
+    t0 += gaps[i]; plan(d); d.s.dy = d.dy0; render(d);
+    var o = { t: 0 };
+    tl.set(d.el, { visibility: 'visible' }, t0);
+    tl.to(o, { t: d.T + .6, duration: d.T + .6, ease: 'none', onUpdate: function () { step(d, o.t); } }, t0);
+    if (d.ct) tl.to(d.ct, { opacity: 1, duration: .7, ease: 'power2.out' }, t0 + d.T + .05);
+    last = t0 + d.T;
+  });
+
+  // ---------- transition: structure becomes #1A2421, expands to the screen, WELCOME appears ----------
+  var w0 = last + .9;
+  tl.call(function () { fin.style.clipPath = insetStr(); }, null, w0 - .02);
+  tl.to(stage.querySelectorAll('.c'), { opacity: 0, duration: .35, ease: 'power1.in' }, w0);
+  tl.to(fin, { opacity: 1, duration: .8, ease: 'power2.inOut' }, w0);
+  tl.to(fin, { clipPath: 'inset(0px 0px 0px 0px)', duration: 1.05, ease: 'expo.inOut' }, w0 + .95);
+  tl.call(function () { document.body.style.background = '#1A2421'; document.documentElement.style.background = '#1A2421'; }, null, w0 + 2.05);
+  tl.to(letters, { opacity: 1, duration: .9, stagger: .06, ease: 'power3.out' }, w0 + 1.7);
+  tl.fromTo(letters, { scale: .9, y: 12, filter: 'blur(8px)' },
+    { scale: 1, y: 0, filter: 'blur(0px)', duration: .9, stagger: .06, ease: 'power3.out', clearProps: 'filter,transform' }, w0 + 1.7);
+})();
+</script>
+</body>
+</html>
